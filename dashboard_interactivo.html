@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard Académico - Universidad Ricardo Palma</title>
+
+  <!-- Plotly + PapaParse -->
+  <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: #f1f4f9;
+    }
+    .container {
+      max-width: 1400px; margin: 0 auto; background: #fff;
+      border-radius: 16px; overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,.08);
+    }
+    .header {
+      padding: 26px 28px; color: #fff;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    .header h1 { margin: 0 0 4px; font-weight: 700; }
+    .header p { margin: 0; opacity: .95; }
+
+    .filters { background: #f8f9fb; padding: 18px 22px; border-top: 1px solid #edf0f4; border-bottom: 1px solid #edf0f4; }
+    .filters-grid {
+      display: grid; gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+    .fg { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: .9rem; color: #3a4152; font-weight: 600; }
+    select, button {
+      height: 40px; border-radius: 10px; padding: 0 12px;
+      border: 1.5px solid #dfe4ea; background: #fff; font-size: .95rem;
+      outline: none;
+    }
+    select:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,.15); }
+    .reset {
+      background: #dc3545; color: #fff; border: none; cursor: pointer;
+      font-weight: 600;
+    }
+    .reset:hover { filter: brightness(0.95); }
+
+    .kpis {
+      padding: 18px 22px; display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;
+      background: #fff;
+    }
+    .kpi {
+      border: 1px solid #edf0f4; border-radius: 14px; padding: 16px;
+      background: #fff;
+    }
+    .kpi h4 { margin: 0 0 6px; font-size: .9rem; color: #8992a3; font-weight: 700; letter-spacing: .3px; }
+    .kpi .val { font-size: 2rem; font-weight: 800; color: #4f5bd5; }
+    .kpi small { color: #98a1b3; }
+
+    .insights {
+      margin: 8px 22px 18px; padding: 14px 16px; border-radius: 12px;
+      background: #fff7d6; border-left: 4px solid #ffc107; color: #7a5d00;
+    }
+    .charts { padding: 10px 22px 24px; }
+    .card {
+      background: #fff; border: 1px solid #edf0f4; border-radius: 16px;
+      padding: 16px; margin-top: 16px;
+    }
+    .card h3 { margin: 0 0 4px; }
+    .card p { margin: 0 0 8px; color: #788297; font-size: .92rem; }
+    .chart { width: 100%; height: 420px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>📊 Dashboard de Análisis Académico</h1>
+      <p>Universidad Ricardo Palma — Rendimiento académico (escala 0–20)</p>
+    </div>
+
+    <div class="filters">
+      <div class="filters-grid">
+        <div class="fg">
+          <label for="fc">🎓 Carrera</label>
+          <select id="fc"><option value="todas">Todas</option></select>
+        </div>
+        <div class="fg">
+          <label for="fs">📅 Semestre</label>
+          <select id="fs"><option value="todos">Todos</option></select>
+        </div>
+        <div class="fg">
+          <label for="fa">📚 Asignatura</label>
+          <select id="fa"><option value="todas">Todas</option></select>
+        </div>
+        <div class="fg">
+          <label style="visibility:hidden">-</label>
+          <button class="reset" id="btnReset">🔄 Resetear filtros</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <h4>Total Estudiantes</h4>
+        <div class="val" id="k_total">—</div>
+        <small>Registros analizados</small>
+      </div>
+      <div class="kpi">
+        <h4>Promedio General</h4>
+        <div class="val" id="k_prom">—</div>
+        <small>Sobre todas las evaluaciones</small>
+      </div>
+      <div class="kpi">
+        <h4>Tasa de Aprobación</h4>
+        <div class="val" id="k_aprob">—</div>
+        <small>Notas ≥ 10.5</small>
+      </div>
+      <div class="kpi">
+        <h4>Desempeño</h4>
+        <div class="val" id="k_cat">—</div>
+        <small>Clasificación</small>
+      </div>
+    </div>
+
+    <div class="insights">
+      <strong>💡 Insights:</strong>
+      <ul id="insights" style="margin:6px 0 0 16px;"></ul>
+    </div>
+
+    <div class="charts">
+      <div class="card">
+        <h3>1) Rendimiento comparativo entre carreras</h3>
+        <p>Promedio de notas por carrera</p>
+        <div id="c1" class="chart"></div>
+      </div>
+      <div class="card">
+        <h3>2) Tendencia del rendimiento por semestre</h3>
+        <p>Promedio global por semestre</p>
+        <div id="c2" class="chart"></div>
+      </div>
+      <div class="card">
+        <h3>3) Dificultad por tipo de evaluación</h3>
+        <p>Promedio por evaluación (LAB, PAR, FIN, ...)</p>
+        <div id="c3" class="chart"></div>
+      </div>
+      <div class="card">
+        <h3>4) Distribución de notas</h3>
+        <p>Histograma global — línea roja en 10.5 (aprobatoria)</p>
+        <div id="c4" class="chart"></div>
+      </div>
+      <div class="card">
+        <h3>5) Variabilidad por carrera</h3>
+        <p>Box plot de notas por carrera (con media y desviación)</p>
+        <div id="c5" class="chart"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // === CONFIG: CSV y estructura ===
+    // Tu HTML y CSV están en la MISMA carpeta:
+    const CSV_PATH = './notas_universitarias.csv';
+
+    let RAW = [];     // registros originales del CSV
+    let DATA = [];    // registros filtrados
+
+    // === Utilidades ===
+    const NOTE_EXCLUDES = new Set([
+      'semestre','carrera','profesor','asignatura','codigo_asignatura',
+      'grupo','curriculo','creditos','pagina','archivo_origen',
+      'nro','codigo','nombre','SUS1','PPar0','PFinal'
+    ]);
+
+    function noteColumns(obj){
+      return Object.keys(obj).filter(k=>{
+        if (NOTE_EXCLUDES.has(k)) return false;
+        // columnas de notas son numéricas en 0-20; mantén todas las que no están excluidas
+        return true;
+      });
+    }
+
+    function toNumber(x){ const n = Number(x); return Number.isFinite(n)? n : NaN; }
+
+    // Obtiene todas las notas válidas (0<nota<=20) del arreglo de filas
+    function collectNotes(rows){
+      if (!rows.length) return [];
+      const cols = noteColumns(rows[0]);
+      const all = [];
+      for (const r of rows){
+        for (const c of cols){
+          const v = toNumber(r[c]);
+          if (Number.isFinite(v) && v>0 && v<=20) all.push(v);
+        }
+      }
+      return all;
+    }
+
+    // === Carga CSV ===
+    function loadCSV(){
+      Papa.parse(CSV_PATH, {
+        download: true,
+        header: true,
+        dynamicTyping: true,
+        skipEmptyLines: true,
+        complete: ({data})=>{
+          RAW  = data.filter(r => r && r.nombre); // limpia filas vacías
+          DATA = [...RAW];
+          console.log('Filas leídas:', RAW.length);
+
+          initFilters();
+          updateAll();
+        },
+        error: (err)=> {
+          console.error('PapaParse error:', err);
+          alert('No pude leer "notas_universitarias.csv". Abre el HTML con un servidor local (Python http.server o Live Server).');
+        }
+      });
+    }
+
+    // === Filtros ===
+    function initFilters(){
+      const fc = document.getElementById('fc');
+      const fs = document.getElementById('fs');
+      const fa = document.getElementById('fa');
+
+      function fill(select, values){
+        for (const v of values){ const o = document.createElement('option'); o.value=v; o.textContent=v; select.appendChild(o); }
+      }
+
+      fill(fc, Array.from(new Set(RAW.map(r=>r.carrera))).sort());
+      fill(fs, Array.from(new Set(RAW.map(r=>r.semestre))).sort());
+      fill(fa, Array.from(new Set(RAW.map(r=>r.asignatura))).sort());
+
+      const onChange = ()=>{
+        const c = fc.value, s = fs.value, a = fa.value;
+        DATA = RAW.filter(r =>
+          (c==='todas' || r.carrera===c) &&
+          (s==='todos' || r.semestre===s) &&
+          (a==='todas' || r.asignatura===a)
+        );
+        updateAll();
+      };
+
+      fc.addEventListener('change', onChange);
+      fs.addEventListener('change', onChange);
+      fa.addEventListener('change', onChange);
+
+      document.getElementById('btnReset').addEventListener('click', ()=>{
+        fc.value='todas'; fs.value='todos'; fa.value='todas';
+        DATA = [...RAW]; updateAll();
+      });
+    }
+
+    // === KPIs e Insights ===
+    function updateKPIs(){
+      const notes = collectNotes(DATA);
+      const n = notes.length || 1;
+      const avg = notes.reduce((a,b)=>a+b,0)/n;
+      const aprob = notes.filter(x=>x>=10.5).length;
+      const tasa = (aprob/n*100);
+
+      document.getElementById('k_total').textContent = DATA.length.toLocaleString('es-PE');
+      document.getElementById('k_prom').textContent  = avg.toFixed(2);
+      document.getElementById('k_aprob').textContent = `${tasa.toFixed(1)}%`;
+      document.getElementById('k_cat').textContent =
+        avg>=14 ? '🌟 Excelente' : avg>=12 ? '✅ Bueno' : avg>=10.5 ? '📊 Regular' : '⚠️ Bajo';
+    }
+
+    function updateInsights(){
+      const list = document.getElementById('insights');
+      list.innerHTML = '';
+      if (!DATA.length) return;
+
+      const cols = noteColumns(DATA[0]);
+
+      // Promedio por carrera
+      const byCarr = {};
+      for (const r of DATA){
+        byCarr[r.carrera] ??= [];
+        for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20) byCarr[r.carrera].push(v); }
+      }
+      const carrAvg = Object.entries(byCarr)
+        .map(([k,arr])=>({k,avg: arr.reduce((a,b)=>a+b,0)/Math.max(arr.length,1)}))
+        .sort((a,b)=>b.avg-a.avg);
+
+      if (carrAvg.length){
+        const top = carrAvg[0], bot = carrAvg[carrAvg.length-1];
+        list.innerHTML += `<li>Mejor rendimiento: <b>${top.k}</b> (promedio ${top.avg.toFixed(2)}).</li>`;
+        if (carrAvg.length>1) list.innerHTML += `<li>Menor rendimiento: <b>${bot.k}</b> (promedio ${bot.avg.toFixed(2)}).</li>`;
+      }
+
+      // Evaluación más difícil
+      const byEval = {};
+      for (const r of DATA){
+        for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20){ (byEval[c]??=[]).push(v);} }
+      }
+      const evalAvg = Object.entries(byEval).map(([k,arr])=>({k,avg: arr.reduce((a,b)=>a+b,0)/arr.length}))
+                        .sort((a,b)=>a.avg-b.avg);
+      if (evalAvg.length) list.innerHTML += `<li>Evaluación más exigente: <b>${evalAvg[0].k}</b> (promedio ${evalAvg[0].avg.toFixed(2)}).</li>`;
+
+      // Tasa de aprobación
+      const notes = collectNotes(DATA);
+      const tasa = notes.length ? (notes.filter(x=>x>=10.5).length/notes.length*100) : 0;
+      list.innerHTML += `<li>Tasa de aprobación: <b>${tasa.toFixed(1)}%</b>.</li>`;
+    }
+
+    // === Gráficos ===
+    function chart1(){
+      if (!DATA.length) return Plotly.purge('c1');
+      const cols = noteColumns(DATA[0]);
+      const map = {};
+      for (const r of DATA){
+        map[r.carrera] ??= [];
+        for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20) map[r.carrera].push(v); }
+      }
+      const carreras = Object.keys(map);
+      const proms = carreras.map(k => map[k].reduce((a,b)=>a+b,0)/Math.max(map[k].length,1));
+      const colors = proms.map(p => p>=14?'#28a745': p>=12?'#ffc107':'#dc3545');
+
+      Plotly.newPlot('c1', [{
+        x: carreras, y: proms, type:'bar',
+        marker:{ color: colors, line:{color:'#2e2e2e', width:1.2} },
+        text: proms.map(p=>p.toFixed(2)), textposition:'outside'
+      }], {
+        margin:{t:10,l:60,r:20,b:60},
+        yaxis:{ title:'Promedio', range:[0,20] }, xaxis:{ title:'Carrera' }
+      }, {responsive:true});
+    }
+
+    function chart2(){
+      if (!DATA.length) return Plotly.purge('c2');
+      const cols = noteColumns(DATA[0]);
+      const map = {};
+      for (const r of DATA){
+        map[r.semestre] ??= [];
+        for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20) map[r.semestre].push(v); }
+      }
+      const sem = Object.keys(map).sort();
+      const proms = sem.map(k => map[k].reduce((a,b)=>a+b,0)/Math.max(map[k].length,1));
+
+      Plotly.newPlot('c2', [{
+        x: sem, y: proms, type:'scatter', mode:'lines+markers',
+        line:{width:3,color:'#667eea'}, marker:{size:8,color:'#667eea'}
+      }], {
+        margin:{t:10,l:60,r:20,b:60},
+        yaxis:{ title:'Promedio', range:[0,20] }, xaxis:{ title:'Semestre' }
+      }, {responsive:true});
+    }
+
+    function chart3(){
+      if (!DATA.length) return Plotly.purge('c3');
+      const cols = noteColumns(DATA[0]);
+      const map = {};
+      for (const r of DATA){
+        for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20){ (map[c]??=[]).push(v); } }
+      }
+      const ev = Object.keys(map).sort();
+      const proms = ev.map(k => map[k].reduce((a,b)=>a+b,0)/Math.max(map[k].length,1));
+
+      Plotly.newPlot('c3', [{
+        x: ev, y: proms, type:'bar',
+        marker:{color:'#764ba2', line:{color:'#2e2e2e', width:1.2}},
+        text: proms.map(p=>p.toFixed(2)), textposition:'outside'
+      }], {
+        margin:{t:10,l:60,r:20,b:110},
+        yaxis:{ title:'Promedio', range:[0,20] }, xaxis:{ title:'Evaluación' }
+      }, {responsive:true});
+    }
+
+    function chart4(){
+      if (!DATA.length) return Plotly.purge('c4');
+      const notes = collectNotes(DATA);
+
+      Plotly.newPlot('c4', [{
+        x: notes, type:'histogram', nbinsx: 20,
+        marker:{ color:'#667eea', line:{color:'#2e2e2e', width:1}}
+      }], {
+        margin:{t:10,l:60,r:20,b:60},
+        xaxis:{ title:'Nota', range:[0,20] }, yaxis:{ title:'Frecuencia' },
+        shapes:[{ type:'line', x0:10.5,x1:10.5,y0:0,y1:1,yref:'paper', line:{color:'red',width:2,dash:'dash'} }],
+        annotations:[{ x:10.5, y:1, yref:'paper', showarrow:false, yshift:8, text:'10.5 (aprobatoria)', font:{color:'red'} }]
+      }, {responsive:true});
+    }
+
+    function chart5(){
+      if (!DATA.length) return Plotly.purge('c5');
+      const cols = noteColumns(DATA[0]);
+      const carreras = Array.from(new Set(DATA.map(r=>r.carrera)));
+      const traces = carreras.map(carr=>{
+        const arr=[];
+        for (const r of DATA.filter(x=>x.carrera===carr)){
+          for (const c of cols){ const v=toNumber(r[c]); if (v>0 && v<=20) arr.push(v); }
+        }
+        return { name:carr, y:arr, type:'box', boxmean:'sd' };
+      });
+
+      Plotly.newPlot('c5', traces, {
+        margin:{t:10,l:60,r:20,b:60},
+        yaxis:{ title:'Notas', range:[0,20] }
+      }, {responsive:true});
+    }
+
+    function updateCharts(){ chart1(); chart2(); chart3(); chart4(); chart5(); }
+
+    function updateAll(){
+      updateKPIs();
+      updateInsights();
+      updateCharts();
+    }
+
+    // Init
+    loadCSV();
+  </script>
+</body>
+</html>
